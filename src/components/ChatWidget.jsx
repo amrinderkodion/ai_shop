@@ -1,12 +1,23 @@
 // frontend/src/ChatWidget.jsx
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(!isFullPage);
+
+  // Lock background scroll when in full-screen mode
+  useEffect(() => {
+    if (isFullPage) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [isFullPage]);
 
   // --- (Chat logic remains the same) ---
   const sendMessage = async () => {
@@ -63,10 +74,10 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
   
   const getContainerClasses = () => {
     if (isFullPage) {
-      return "h-screen w-full flex flex-col";
+      return "fixed inset-0 z-[9999] w-screen h-screen bg-white flex flex-col";
     }
     // ENHANCED WIDGET VIEW: Added border-t-8 for a top accent, fixed size, and stronger shadow.
-    return "fixed bottom-6 right-6 z-50 h-[400px] w-80 flex flex-col shadow-2xl rounded-xl overflow-hidden bg-white border-t-8 border-blue-600";
+    return "fixed bottom-6 right-6 z-50 h-[400px] w-80 flex flex-col shadow-2xl rounded-xl overflow-hidden bg-white border-blue-600";
   };
   
   // 1. Minimized Icon View (No change)
@@ -89,42 +100,54 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
     <div className={getContainerClasses()}>
       {/* Header with Title and Buttons */}
       <header 
-        className={`p-4 font-bold flex justify-between items-center transition duration-200 
+        className={`p-1 sm:p-1 font-bold flex justify-between items-center transition duration-200 shadow-sm
           ${isFullPage 
-            ? 'text-xl text-gray-800 border-b border-gray-200' 
-            // ENHANCED WIDGET HEADER: Stronger blue, white text, better padding.
+            ? 'text-xl text-gray-800 border-b border-gray-200 bg-white' 
             : 'text-lg bg-blue-600 text-white'}`
         }
       >
-        <span>LangChain Agent Chat</span>
-        
+        <div className="flex items-center gap-2">
+          <span>LangChain Agent Chat</span>
+        </div>
+
         <div className='flex items-center space-x-2'>
-            {/* Fullscreen/Minimize Button */}
+            {/* Fullscreen/Minimize Button (icon only) */}
             {onToggleFullPage && (
-                 <button
-                    onClick={() => {
-                        if (isFullPage) {
-                            setIsMinimized(false); 
-                        }
-                        onToggleFullPage();
-                    }}
-                    className={`px-3 py-1 text-sm rounded transition duration-150 font-medium 
-                        ${isFullPage 
-                           ? 'bg-purple-500 text-white hover:bg-purple-600'
-                           // ENHANCED WIDGET SWITCH: Uses white background for visibility on blue header.
-                           : 'bg-white text-blue-600 hover:bg-gray-100' 
-                        }`
-                    }
-                 >
-                    {isFullPage ? 'Widget View' : 'Fullscreen'}
-                 </button>
+              <button
+                onClick={() => {
+                  if (isFullPage) {
+                    setIsMinimized(false);
+                  }
+                  onToggleFullPage();
+                }}
+                aria-label={isFullPage ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                title={isFullPage ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                className={`${isFullPage ? 'bg-purple-500 hover:bg-purple-600 text-white' : 'bg-white text-blue-600 hover:bg-gray-100'}
+                           inline-flex items-center justify-center h-9 w-9 rounded-full transition duration-150 shadow-sm`}
+              >
+                {isFullPage ? (
+                  // Compress/exit fullscreen icon
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 4H5v4M5 5l6 6M15 20h4v-4M19 19l-6-6" />
+                  </svg>
+                ) : (
+                  // Expand/fullscreen icon
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 9V5h4M5 5l6 6M20 15v4h-4M19 19l-6-6" />
+                  </svg>
+                )}
+              </button>
             )}
 
             {/* Minimize/Close Button (only in Widget mode) */}
             {!isFullPage && (
-              <button onClick={toggleWidget} className="p-1 text-white hover:opacity-80 ml-2">
-                {/* Close Icon (X) */}
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <button
+                onClick={toggleWidget}
+                aria-label="Minimize"
+                title="Minimize"
+                className="inline-flex items-center justify-center h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 text-white transition duration-150 ml-1"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -136,9 +159,9 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50"> {/* Added a light gray background */}
         {messages.map((msg, index) => (
           <div key={index} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`p-3 rounded-xl max-w-xs ${msg.sender === 'user' 
-                ? 'bg-blue-500 text-white rounded-br-none' // User bubbles with flat bottom right
-                : 'bg-gray-200 text-gray-800 rounded-tl-none'}` // Agent bubbles with flat top left
+            <div className={`p-3 rounded-2xl shadow-sm max-w-[75%] ${msg.sender === 'user' 
+                ? 'bg-blue-600 text-white rounded-br-md'
+                : 'bg-white text-gray-800 border border-gray-200 rounded-tl-md'}`
             }>
               {msg.text}
             </div>
@@ -161,18 +184,26 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
           onChange={(e) => setInput(e.target.value)}
           onKeyPress={handleKeyPress}
           // ENHANCED INPUT: Better placeholder color, focus ring, and smoother corners.
-          className="flex-1 p-3 border border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 placeholder-gray-500"
+          className="flex-1 p-3 border border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 placeholder-gray-500 shadow-sm"
           placeholder="Ask me about users, products, or orders..."
         />
         <button
           onClick={sendMessage}
           disabled={loading}
-          // ENHANCED BUTTON: Rounded, slightly more compact.
-          className="ml-2 px-4 py-2 bg-blue-600 text-white font-semibold rounded-full hover:bg-blue-700 transition duration-150 disabled:bg-gray-400"
+          aria-label={loading ? 'Sending…' : 'Send message'}
+          title={loading ? 'Sending…' : 'Send'}
+          className="ml-2 h-11 w-11 inline-flex items-center justify-center bg-blue-600 text-white font-semibold rounded-full hover:bg-blue-700 transition duration-150 disabled:bg-gray-400 shadow-sm"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5">
-            <path d="M3.105 2.289a.75.75 0 0 0-.826.96l1.448 4.34a.75.75 0 0 0 .584.536l8.807 1.845-.375 2.259-8.807-1.845a.75.75 0 0 0-.584.536l-1.448 4.34a.75.75 0 0 0 .826.961l16.126-7.319a.75.75 0 0 0 0-1.358L3.105 2.289Z" />
-          </svg>
+          {loading ? (
+            <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+          ) : (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5">
+              <path d="M3.105 2.289a.75.75 0 0 0-.826.96l1.448 4.34a.75.75 0 0 0 .584.536l8.807 1.845-.375 2.259-8.807-1.845a.75.75 0 0 0-.584.536l-1.448 4.34a.75.75 0 0 0 .826.961l16.126-7.319a.75.75 0 0 0 0-1.358L3.105 2.289Z" />
+            </svg>
+          )}
         </button>
       </div>
     </div>
