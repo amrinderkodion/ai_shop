@@ -1,0 +1,182 @@
+// frontend/src/ChatWidget.jsx
+
+import { useState } from 'react';
+
+const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(!isFullPage);
+
+  // --- (Chat logic remains the same) ---
+  const sendMessage = async () => {
+    if (input.trim() === '') return;
+    const userMessage = { sender: 'user', text: input };
+    const historyToSend = messages;
+    setMessages((prevMessages) => [...prevMessages, userMessage]);
+    const currentInput = input; 
+    setInput('');
+    setLoading(true);
+
+    try {
+      const response = await fetch('http://localhost:3001/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: currentInput, history: historyToSend }),
+      });
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      let agentResponseText;
+      if (Array.isArray(data.response) && data.response.length > 0 && data.response[0].text) {
+          agentResponseText = data.response[0].text;
+      } else if (typeof data.response === 'string') {
+          agentResponseText = data.response;
+      } else {
+          agentResponseText = "Sorry, I received an unexpected response from the agent.";
+      }
+
+      setMessages((prevMessages) => [...prevMessages, { sender: 'agent', text: agentResponseText }]);
+
+    } catch (error) {
+      console.error('Error sending message:', error);
+      setMessages((prevMessages) => [...prevMessages, { sender: 'agent', text: 'Error: Could not connect to the agent.' }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleKeyPress = (e) => {
+    if (e.key === 'Enter' && !loading) {
+      sendMessage();
+    }
+  };
+  // ------------------------------------
+
+  const toggleWidget = () => {
+    setIsMinimized(prev => !prev);
+  };
+  
+  const getContainerClasses = () => {
+    if (isFullPage) {
+      return "h-screen w-full flex flex-col";
+    }
+    // ENHANCED WIDGET VIEW: Added border-t-8 for a top accent, fixed size, and stronger shadow.
+    return "fixed bottom-6 right-6 z-50 h-[400px] w-80 flex flex-col shadow-2xl rounded-xl overflow-hidden bg-white border-t-8 border-blue-600";
+  };
+  
+  // 1. Minimized Icon View (No change)
+  if (isMinimized && !isFullPage) {
+    return (
+      <div 
+        onClick={toggleWidget} 
+        // ENHANCED MINIMIZED ICON: Moved slightly higher/right to accommodate a typical bottom margin.
+        className="fixed bottom-6 right-6 z-50 p-4 bg-blue-600 text-white rounded-full shadow-lg cursor-pointer hover:bg-blue-700 transition duration-150"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M16 14H8m12-4a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h4l2 3h4a2 2 0 012 2v2z" />
+        </svg>
+      </div>
+    );
+  }
+
+  // 2. Small Widget / 3. Full-Page View
+  return (
+    <div className={getContainerClasses()}>
+      {/* Header with Title and Buttons */}
+      <header 
+        className={`p-4 font-bold flex justify-between items-center transition duration-200 
+          ${isFullPage 
+            ? 'text-xl text-gray-800 border-b border-gray-200' 
+            // ENHANCED WIDGET HEADER: Stronger blue, white text, better padding.
+            : 'text-lg bg-blue-600 text-white'}`
+        }
+      >
+        <span>LangChain Agent Chat</span>
+        
+        <div className='flex items-center space-x-2'>
+            {/* Fullscreen/Minimize Button */}
+            {onToggleFullPage && (
+                 <button
+                    onClick={() => {
+                        if (isFullPage) {
+                            setIsMinimized(false); 
+                        }
+                        onToggleFullPage();
+                    }}
+                    className={`px-3 py-1 text-sm rounded transition duration-150 font-medium 
+                        ${isFullPage 
+                           ? 'bg-purple-500 text-white hover:bg-purple-600'
+                           // ENHANCED WIDGET SWITCH: Uses white background for visibility on blue header.
+                           : 'bg-white text-blue-600 hover:bg-gray-100' 
+                        }`
+                    }
+                 >
+                    {isFullPage ? 'Widget View' : 'Fullscreen'}
+                 </button>
+            )}
+
+            {/* Minimize/Close Button (only in Widget mode) */}
+            {!isFullPage && (
+              <button onClick={toggleWidget} className="p-1 text-white hover:opacity-80 ml-2">
+                {/* Close Icon (X) */}
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+        </div>
+      </header>
+
+      {/* Message Area */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50"> {/* Added a light gray background */}
+        {messages.map((msg, index) => (
+          <div key={index} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className={`p-3 rounded-xl max-w-xs ${msg.sender === 'user' 
+                ? 'bg-blue-500 text-white rounded-br-none' // User bubbles with flat bottom right
+                : 'bg-gray-200 text-gray-800 rounded-tl-none'}` // Agent bubbles with flat top left
+            }>
+              {msg.text}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div className="flex justify-start">
+            <div className="p-3 rounded-xl bg-gray-200 text-gray-700 animate-pulse">
+              Agent is thinking...
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Input Area */}
+      <div className={`p-3 bg-white ${!isFullPage ? 'rounded-b-xl' : 'border-t border-gray-200'} flex`}>
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyPress={handleKeyPress}
+          // ENHANCED INPUT: Better placeholder color, focus ring, and smoother corners.
+          className="flex-1 p-3 border border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 placeholder-gray-500"
+          placeholder="Ask me about users, products, or orders..."
+        />
+        <button
+          onClick={sendMessage}
+          disabled={loading}
+          // ENHANCED BUTTON: Rounded, slightly more compact.
+          className="ml-2 px-4 py-2 bg-blue-600 text-white font-semibold rounded-full hover:bg-blue-700 transition duration-150 disabled:bg-gray-400"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5">
+            <path d="M3.105 2.289a.75.75 0 0 0-.826.96l1.448 4.34a.75.75 0 0 0 .584.536l8.807 1.845-.375 2.259-8.807-1.845a.75.75 0 0 0-.584.536l-1.448 4.34a.75.75 0 0 0 .826.961l16.126-7.319a.75.75 0 0 0 0-1.358L3.105 2.289Z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export default ChatWidget;
