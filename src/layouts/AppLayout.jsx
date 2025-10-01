@@ -19,15 +19,6 @@ export default function AppLayout() {
   // Global state for agent-suggested products
   const [suggestedProducts, setSuggestedProducts] = useState([]); // <--- NEW STATE
 
-  // Helper to add active styling
-  const getLinkClass = (path) => {
-    const isActive = pathname === path || pathname.startsWith(path + "/");
-    return `transition hover:text-blue-600 ${
-      isActive ? "text-blue-600 font-semibold" : "text-gray-600"
-    }`;
-  };
-
-
   // Determine if we should show the suggested products view
   const isShopRoute = pathname === "/shop";
   const showSuggestions = isShopRoute && suggestedProducts.length > 0;
@@ -47,12 +38,6 @@ export default function AppLayout() {
   return (
     <ProductContext.Provider value={contextValue}>
       <div className="min-h-screen bg-gray-50 p-4">
-        <nav className="flex gap-4 mb-4">
-          <Link to="/shop" className={getLinkClass("/shop")}>Shop</Link>
-          <Link to="/users" className={getLinkClass("/users")}>Users</Link>
-          <Link to="/products" className={getLinkClass("/products")}>Products</Link>
-          <Link to="/orders" className={getLinkClass("/orders")}>Orders</Link>
-        </nav>
         
         {/* Conditionally render Agent Suggestions or the current route's Outlet */}
         {showSuggestions ? (
