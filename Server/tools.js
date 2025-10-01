@@ -65,7 +65,7 @@ const searchProductsTool = new DynamicStructuredTool({
             // 2. Query the PostgreSQL database using the pgvector operator <=>
             const sqlQuery = `
                 SELECT 
-                    id, name, price, description, category 
+                    id, name, price, description, category, image
                 FROM 
                     products 
                 WHERE 

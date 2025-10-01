@@ -7,7 +7,7 @@ import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { createToolCallingAgent } from 'langchain/agents'; 
 import { AgentExecutor } from 'langchain/agents';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
-import { HumanMessage, AIMessage } from '@langchain/core/messages'; 
+import { HumanMessage, AIMessage, SystemMessage } from '@langchain/core/messages'; 
 import { searchProductsTool,db } from './tools.js'; 
 import 'dotenv/config'; 
 
@@ -89,22 +89,33 @@ const sqlTools = [querySqlTool,searchProductsTool];
 
 const llmWithTools = llm.bindTools(sqlTools);
 
+
+const FULL_SYSTEM_PROMPT = `You are a helpful assistant for e-commerce data. You have two primary tools:
+1. 'querySql': Use for specific data lookups (users, orders, product details by ID).
+2. 'searchProducts': Use for natural language product searches (e.g., 'camping gear').
+
+You MUST use the 'querySql' tool when a user asks for structured data. The database is PostgreSQL. The schema is:
+${DATABASE_SCHEMA}
+
+When you successfully use the 'searchProducts' tool, your FINAL ANSWER to the user MUST be a JSON object with two required keys: 'text' (a string response for the user) and 'products' (an array of product objects).
+
+The structure MUST be: 
+{ "text": "...", "products": [ {id: 101, name: "...", price: ..., description: "...", image: "..."}, {...} ] }
+
+Do NOT include any additional explanatory text or markdown formatting outside of the final JSON object.
+
+If you use 'querySql' or if no products are found, your FINAL ANSWER must be a simple string (the text response).
+
+---
+`;
+const systemMessage = new SystemMessage(FULL_SYSTEM_PROMPT);
 const prompt = ChatPromptTemplate.fromMessages([
-    [
-        'system', 
-        `You are a helpful assistant for e-commerce data. You have two primary tools:
-         1. 'querySql': Use for specific data lookups (users, orders, product details by ID).
-         2. 'searchProducts': Use for natural language product searches (e.g., 'camping gear').
-         
-         You MUST use the 'querySql' tool when a user asks for structured data. The database is PostgreSQL. The schema is:
-         ${DATABASE_SCHEMA}
-         
-         Always output the final answer to the user based on the tool result.`
-    ],
+    systemMessage, // Pass the pre-constructed, safe SystemMessage object
     ['placeholder', '{chat_history}'],
     ['human', '{input}'],
     ['placeholder', '{agent_scratchpad}'],
 ]);
+
 
 const agent = await createToolCallingAgent({
     llm: llmWithTools,
@@ -142,7 +153,15 @@ app.post('/chat', async (req, res) => {
             chat_history, 
         });
 
-        res.json({ response: result.output });
+        let responseData = result.output;
+        try {
+            // Attempt to parse the output if the agent returns JSON
+            responseData = JSON.parse(result.output);
+        } catch (e) {
+            // If it fails, it's a simple string, so we keep result.output
+        }
+
+        res.json({ response: responseData });
     } catch (error) {
         console.error('Agent invocation failed:', error);
         res.status(500).json({ error: 'Agent failed to process the request' });

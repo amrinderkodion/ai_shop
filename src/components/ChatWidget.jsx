@@ -1,12 +1,18 @@
 // frontend/src/ChatWidget.jsx
 
-import { useState, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
-const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
+const ChatWidget = ({ isFullPage = false, onToggleFullPage, onAgentProducts }) => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(!isFullPage);
+
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
   // Lock background scroll when in full-screen mode
   useEffect(() => {
@@ -18,6 +24,8 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
       };
     }
   }, [isFullPage]);
+
+
 
   // --- (Chat logic remains the same) ---
   const sendMessage = async () => {
@@ -43,15 +51,34 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
       const data = await response.json();
       
       let agentResponseText;
-      if (Array.isArray(data.response) && data.response.length > 0 && data.response[0].text) {
-          agentResponseText = data.response[0].text;
+      let agentProducts = []; // <--- NEW: Initialize array for structured products
+
+      // 2. NEW LOGIC: Check for structured JSON response
+      if (data.response && typeof data.response === 'object' && !Array.isArray(data.response) && data.response.text) {
+          agentResponseText = data.response.text;
+          if (Array.isArray(data.response.products)) {
+              agentProducts = data.response.products;
+          }
+      } 
+
+      if (data.response && typeof data.response === 'object' && data.response.text) {
+        // Case 1: Successful product search (JSON object with 'text' and 'products' keys)
+          agentResponseText = data.response.text;
       } else if (typeof data.response === 'string') {
+          // Case 2: Standard string response (e.g., SQL result or simple chat)
           agentResponseText = data.response;
       } else {
-          agentResponseText = "Sorry, I received an unexpected response from the agent.";
+          // Case 3: Error or unexpected format. Change the string here:
+          agentResponseText = "I apologize, but I received an incomplete or invalid response. Could you please try rephrasing your request?"; // <--- CHANGE THIS MESSAGE
       }
+    
 
       setMessages((prevMessages) => [...prevMessages, { sender: 'agent', text: agentResponseText }]);
+
+      // 3. NEW LOGIC: Pass structured products to the handler prop
+      if (agentProducts.length > 0 && onAgentProducts) {
+          onAgentProducts(agentProducts);
+      }
 
     } catch (error) {
       console.error('Error sending message:', error);
@@ -174,6 +201,7 @@ const ChatWidget = ({ isFullPage = false, onToggleFullPage }) => {
             </div>
           </div>
         )}
+        <div ref={messagesEndRef} />
       </div>
 
       {/* Input Area */}
